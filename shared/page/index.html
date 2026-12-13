@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>blipwatch</title>
+<link rel="stylesheet" href="static/style.css">
+</head>
+<body>
+<main class="map">
+  <canvas id="flow" aria-hidden="true"></canvas>
+  <canvas id="map" aria-label="Live map of blips"></canvas>
+  <div class="zoom">
+    <button id="zoom-in" type="button" aria-label="Zoom in">+</button>
+    <button id="zoom-out" type="button" aria-label="Zoom out">−</button>
+    <button id="zoom-home" type="button" aria-label="Show everything">⌂</button>
+  </div>
+  <p id="status" class="status" role="status"></p>
+  <details id="legend" class="legend" open>
+    <summary>Legend</summary>
+    <ul id="legend-list"></ul>
+  </details>
+  <p id="attribution" class="attribution"></p>
+</main>
+<aside class="panel">
+  <header>
+    <h1>blip<span>watch</span></h1>
+    <p class="tagline">Pirates, UFOs and my granny: probably none of them.</p>
+    <dl class="counts">
+      <div><dt>Blips</dt><dd id="count-all">0</dd></div>
+      <div><dt>Odd</dt><dd id="count-odd">0</dd></div>
+    </dl>
+  </header>
+
+  <section id="account" class="card" hidden>
+    <h2>Account</h2>
+    <form id="login-form" autocomplete="on">
+      <p class="muted">Looking is free. Sign in to change rules and keep your own settings.</p>
+      <label>Name <input id="login-name" type="text" autocomplete="username" maxlength="64" required></label>
+      <label>Password <input id="login-password" type="password" autocomplete="current-password" maxlength="200" required></label>
+      <button type="submit">Sign in</button>
+      <p id="login-error" class="error" role="alert"></p>
+    </form>
+    <form id="join-form" autocomplete="on" hidden>
+      <p>You have been invited. Pick a name and a password and you are in.</p>
+      <label>Name <input id="join-name" type="text" autocomplete="username" minlength="2" maxlength="32" required></label>
+      <label>Password, at least 10 characters <input id="join-password" type="password" autocomplete="new-password" minlength="10" maxlength="200" required></label>
+      <label>Password again <input id="join-again" type="password" autocomplete="new-password" minlength="10" maxlength="200" required></label>
+      <button type="submit">Join</button>
+      <p id="join-error" class="error" role="alert"></p>
+    </form>
+    <div id="signed-in" hidden>
+      <p>Signed in as <strong id="who"></strong>. Your rules and layers are saved as you change them.</p>
+      <label id="admin-row" class="inline" hidden><input id="admin-military" type="checkbox"> Show military blips (admins only see them)</label>
+      <div id="invite-row" hidden>
+        <button id="invite-make" type="button">Invite a friend</button>
+        <div id="invite-made" hidden>
+          <label>Send this link to one person <input id="invite-link" type="text" readonly></label>
+          <button id="invite-copy" type="button">Copy the link</button>
+          <p id="invite-note" class="muted" role="status"></p>
+        </div>
+      </div>
+      <button id="logout" type="button">Sign out</button>
+    </div>
+    <p id="account-error" class="error" role="alert"></p>
+  </section>
+
+  <section id="selected" class="card" hidden>
+    <h2 id="sel-name"></h2>
+    <dl id="sel-facts" class="facts"></dl>
+    <ul id="sel-flags" class="flags"></ul>
+    <button id="sel-ask" type="button" class="ask">What is this?</button>
+    <div id="sel-reading" class="reading" hidden></div>
+  </section>
+
+  <section class="card">
+    <h2>Layers</h2>
+    <div class="layers">
+      <label><input id="layer-ships" type="checkbox" checked> Ships</label>
+      <label><input id="layer-planes" type="checkbox" checked> Planes</label>
+      <label><input id="layer-flow" type="checkbox" checked> Flow</label>
+      <label><input id="layer-waiting" type="checkbox" checked> Waiting</label>
+    </div>
+    <label class="inline">Flow of
+      <select id="flow-group">
+        <option value="all">everything</option>
+        <option value="cargo">cargo ships</option>
+        <option value="tanker">tankers</option>
+        <option value="passenger">passenger ships</option>
+        <option value="other">everything else</option>
+      </select>
+    </label>
+    <p id="flow-note" class="muted"></p>
+    <details class="tails">
+      <summary>Tail settings</summary>
+      <label class="inline"><input id="tail-by_class" type="checkbox"> Colour by kind of ship</label>
+      <div id="tail-colours" class="tail-colours">
+        <label><input id="tail-cargo" type="color"> Cargo</label>
+        <label><input id="tail-tanker" type="color"> Tankers</label>
+        <label><input id="tail-passenger" type="color"> Passenger</label>
+        <label><input id="tail-other" type="color"> Other</label>
+      </div>
+      <label>Tail length <input id="tail-length" type="range" min="0" max="1" step="0.05"></label>
+      <label>Faster ships, longer tails <input id="tail-speed" type="range" min="0" max="1" step="0.05"></label>
+      <label>Opacity <input id="tail-opacity" type="range" min="0.1" max="1" step="0.05"></label>
+      <label>Thickness <input id="tail-width" type="range" min="0.5" max="4" step="0.1"></label>
+      <label>How many <input id="tail-amount" type="range" min="200" max="4000" step="100"></label>
+      <button id="tail-reset" type="button">Reset</button>
+    </details>
+  </section>
+
+  <section class="card">
+    <h2>Odd blips</h2>
+    <p id="odd-empty" class="muted">Nothing odd right now.</p>
+    <div id="odd-list"></div>
+  </section>
+
+  <section id="paddling" class="card">
+    <h2>Paddling</h2>
+    <label class="inline"><input id="pad-on" type="checkbox"> Show paddling weather</label>
+    <div id="pad-body" hidden>
+      <p class="muted">Set what you will go out in. Each spot is judged against it: wind, waves and cold water.</p>
+      <div class="pad-limits">
+        <label>Wind, at most <span><input id="pad-wind" type="number" min="0" max="40" step="0.5" inputmode="decimal"> m/s</span></label>
+        <label>Gusts, at most <span><input id="pad-gust" type="number" min="0" max="40" step="0.5" inputmode="decimal"> m/s</span></label>
+        <label>Waves, at most <span><input id="pad-wave" type="number" min="0" max="10" step="0.1" inputmode="decimal"> m</span></label>
+        <label>Water, at least <span><input id="pad-water" type="number" min="-2" max="30" step="0.5" inputmode="decimal"> °C</span></label>
+      </div>
+      <button id="pad-pick" type="button" aria-pressed="false">Pick a place on the map</button>
+      <div id="pad-detail" class="pad-detail" aria-live="polite"></div>
+    </div>
+    <p id="pad-note" class="muted" role="status"></p>
+  </section>
+
+  <section class="card">
+    <h2>Headed for</h2>
+    <p class="muted">Where crews say they are going. Pick a country and its ships get its flag and a short pointer that way.</p>
+    <div id="dest-list" class="dest-list"></div>
+    <p id="dest-note" class="muted"></p>
+  </section>
+
+  <section class="card">
+    <h2>Encounters</h2>
+    <p class="muted">Two blips that stay within 500 m of each other for two minutes or more, at least 2 km from the coast.</p>
+    <p id="enc-empty" class="muted">None right now.</p>
+    <p id="enc-heli" class="muted" hidden></p>
+    <ul id="enc-ongoing" class="encounters"></ul>
+    <h3 id="enc-recent-title" hidden>Earlier</h3>
+    <ul id="enc-recent" class="encounters"></ul>
+  </section>
+
+  <section class="card">
+    <h2>Rules</h2>
+    <p id="rules-note" class="muted">A rule says what counts as odd, and what it probably means.</p>
+    <ul id="rule-list" class="rules"></ul>
+    <form id="rule-form" autocomplete="off">
+      <h3>New rule</h3>
+      <label>Flag <select id="f-applies"></select></label>
+      <label>that
+        <select id="f-kind">
+          <option value="faster_than">goes faster than (km/h)</option>
+          <option value="silent_for">is silent for more than (minutes)</option>
+          <option value="inside">is inside the area on screen</option>
+          <option value="outside">is outside the area on screen</option>
+          <option value="name_contains">has a name containing</option>
+          <option value="meets_another">stays close to another at sea for more than (minutes)</option>
+        </select>
+      </label>
+      <label id="f-value-row">Value <input id="f-value" type="number" min="0" step="any" value="60"></label>
+      <label id="f-text-row" hidden>Text <input id="f-text" type="text" maxlength="40"></label>
+      <p id="f-area-row" class="muted" hidden>Move and zoom the map so it shows the area, then add the rule.</p>
+      <label>It probably means <input id="f-label" type="text" maxlength="80" required placeholder="It is on a lorry"></label>
+      <button type="submit">Add rule</button>
+      <p id="rule-error" class="error" role="alert"></p>
+    </form>
+  </section>
+</aside>
+<script src="static/flow.js"></script>
+<script src="static/reader.js"></script>
+<script src="static/encounters.js"></script>
+<script src="static/destinations.js"></script>
+<script src="static/paddling.js"></script>
+<script src="static/account.js"></script>
+<script src="static/app.js"></script>
+</body>
+</html>

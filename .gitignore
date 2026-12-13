@@ -1,0 +1,13 @@
+# Only the top-level data folder (recordings, accounts). The app's own files are in shared/.
+/data/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.env
+
+# The Go binary, when built in place
+/blipwatch
+
+# Programs built by scripts/release.sh
+/dist/

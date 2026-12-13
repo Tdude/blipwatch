@@ -1,0 +1,71 @@
+# Decisions
+
+One line per decision: what was chosen. The D numbers are referred to from the code and the other
+documents. A decision that replaces an older one says so; the older line stays.
+
+- D1 — Name: blipwatch. A blip is the dot on a radar screen, for ships and aircraft alike.
+- D2 — Ship feed: Fintraffic's Digitraffic marine AIS over MQTT, no key, CC BY 4.0, credited on the map.
+- D3 — Scope: what the Finnish receivers see, the northern Baltic.
+- D4 — Vessel names are shown as they arrive (confirmed for the public version in D28).
+- D5 — Licence: MIT for the code. The data keeps its own licences.
+- D6 — Recording format: hourly gzip JSONL, one line per message, with the recorder's own connects and disconnects as lines.
+- D7 — Purpose and limits: a learning project, simple and fun first; nothing military; a flag labels the behaviour and accuses no named ship.
+- D8 — No second open ship feed was found; aircraft from adsb.lol cover the rest of the Nordics.
+- D9 — A long recording does not block building: every step ends with something to look at.
+- D10 — Rules: what is odd is set by the user in the page. A rule is a category, one condition and a label saying what a match probably means.
+- D11 — Military vessels are hidden by default; a server setting plus an admin lets them in (replaces "always dropped" in D7).
+- D12 — The page: one static page, the map drawn on a canvas from a packaged coastline; no map library, no tiles, no build step.
+- D13 — Flow view: sums per map cell (passages per direction, waiting minutes), no stored tracks.
+- D14 — The look: paper, ink, a few strong colours, square corners (replaces the palette of D12).
+- D15 — Aircraft: adsb.lol, the Nordics as seven circles, asked one at a time with a pause and a back-off.
+- D16 — Encounters: two blips within 500 m, at least 2 km from the coast, checked live; the ones of ten minutes or more are kept in SQLite when they end.
+- D17 — The AI reader: one explanation per blip or encounter, written from a short list of stated facts.
+- D18 — The app decides the verdict in code; the model only writes the words (narrows D17).
+- D19 — Helicopter meetings: a landed helicopter is kept, and a default rule flags one staying close to a ship.
+- D20 — Accounts: open until the first account is made; after that visitors only look and each signed-in person has their own rules and layers.
+- D21 — Norwegian ships: the open stream did not answer, so no decoder was built for it.
+- D22 — Norwegian ships through BarentsWatch, optional, with the user's own free credentials.
+- D23 — Destinations: the free text crews type is read as a country with plain rules; intentions, not routes.
+- D24 — A ship bound for the chosen country gets that country's flag and a short dashed pointer (replaces the long lines of D23).
+- D25 — Tail settings for the flow view (colour per kind, length, opacity, thickness, how many), and page scripts that browsers always recheck.
+- D26 — A legend on the map lists only what is switched on.
+- D27 — The page can be shown in a frame on named sites: a bare-map mode and relative addresses.
+- D28 — A public showcase needs no login to look, and shows vessel and aircraft names (confirms D4).
+- D29 — Paddling weather from Open-Meteo, judged against limits the paddler sets.
+- D30 — Open-Meteo's free use is for non-commercial projects; whether a showcase counts is asked of them. Open.
+- D31 — Paddling weather can be shown to signed-in people only (`BLIPWATCH_WEATHER=private`).
+- D32 — A container build: one image, an unprivileged user, a read-only file system, and a setting for which proxies are believed.
+- D33 — Fixes from a security review: accounts can be required, a content security policy on every answer, limits per visitor.
+- D34 — Danish and Swedish ships: no open live feed exists; a receiver of one's own or a sharing network is proposed. Not built.
+- D35 — Passwords hashed with scrypt at a higher cost, the cost stored with each hash; a Go version is planned.
+- D36 — Link-preview tags, switched on by two settings.
+- D37 — Friends join by an invite link that works once, for a week; no open sign-up.
+- D38 — Invites tightened: taken names are refused without saying so, tries are limited, invites can be revoked.
+- D39 — The Go version: the same behaviour, with feed keeping, storage and sign-in designed anew; no Rust.
+- D40 — Sign-in through another site's proxy was considered. Never built; replaced by D48.
+- D41 — Go version: feeds are asked less often when nobody is watching, never stopped; the code lives in this repository.
+- D42 — The fixed input both versions are tested against is invented (16 made-up vessels, half an hour), not recorded.
+- D43 — Go step 1: the page served from one binary, with the page and coastline built in.
+- D44 — Go step 2: Finnish ships live, with Eclipse Paho as the MQTT client.
+- D45 — A variant of D40. Never built; replaced by D48.
+- D46 — Go step 3: rules and flags; the rules stay in the same JSON file.
+- D47 — Go step 4: accounts, sign-in and invites on the same database file and password format, so either version reads what the other wrote.
+- D48 — No sign-in through another site: blipwatch keeps its own accounts and invites (replaces D40 and D45).
+- D49 — Go step 5: the flow view, encounters and destinations, rule for rule.
+- D50 — Go step 6: aircraft, Norwegian ships, and one keeper that owns the timetable of every question to a feed; the picture is kept across a restart.
+- D51 — Go step 7, first half: paddling weather; people asking for the same thing at once cause one question to the source.
+- D52 — Go step 7, second half: the AI reader, with the same facts, verdicts and instructions.
+- D53 — The reader may guess, as long as each guess is a question; it never suggests that anyone did something illegal (changes one rule of D17).
+- D54 — The reader's guesses are wild: one or two silly ones per answer, each still a question.
+- D55 — Go step 11: the offline tools (`record`, `summary`, `flow`, `bench`) as sub-commands, on the same files as the Python tools.
+- D56 — Go step 9: a release build: a container image from scratch and programs for Mac, Linux and Windows.
+- D57 — Both versions stay in the repository and are presented side by side, with a script to clean one away (replaces the removal in D41).
+- D58 — The page and the coastline live in `shared/`, outside both versions.
+- D59 — `compose.yaml` picks the version with one setting, `BLIPWATCH_DOCKERFILE`; same port, user, data folder and volume.
+- D60 — Both versions were compared over a 24-hour recording: the same encounters and the same summary.
+- D61 — The documents were tidied before the repository was made public.
+- D62 — A longer memory run of the Go version changed nothing in the code.
+- D63 — A ship neither seen nor heard of for a day is forgotten altogether, so memory is bounded by the ships heard in a day.
+- D64 — Waiting needs a known speed under 2 km/h and a minute actually waited; a cell is drawn as a waiting place from five minutes (changes the rule of D13).
+- D65 — The public repository starts at one commit; the account name in the tests is a made-up one.
+- D66 — This file is one line per decision.

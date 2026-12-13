@@ -1,0 +1,31 @@
+# The Go version of blipwatch with Docker, beside the Python one or alone:
+#   docker compose -f compose.go.yaml up -d --build      then open http://127.0.0.1:8378
+# Settings come from .env next to this file (see .env.example); none are required.
+# It keeps its own data. Do not point it at the Python version's volume while that one runs: each
+# saves the whole flow file and they would overwrite each other.
+name: blipwatch-go
+services:
+  blipwatch:
+    build:
+      context: .
+      dockerfile: go.Dockerfile
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    ports:
+      - "127.0.0.1:8378:8377"   # this machine only; put a web server in front to show it to others
+    volumes:
+      - blipwatch-go-data:/app/data
+    mem_limit: 512m
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    pids_limit: 200
+
+volumes:
+  blipwatch-go-data:

@@ -1,0 +1,47 @@
+{
+ "nearest_helicopter": null,
+ "ongoing": [
+  {
+   "a": {
+    "category": "pilot",
+    "id": "ship:990000004",
+    "name": "TEST PILOT"
+   },
+   "b": {
+    "category": "cargo",
+    "id": "ship:990000005",
+    "name": "TEST CARGO WAITING"
+   },
+   "closest_m": 222,
+   "coast_km": 15.0,
+   "last": 1800001790.0,
+   "lat": 59.801,
+   "likely": "A pilot going aboard or leaving",
+   "lon": 24.6,
+   "minutes": 17.8,
+   "started": 1800000725.0
+  }
+ ],
+ "recent": [
+  {
+   "a": {
+    "category": "cargo",
+    "id": "ship:990000012",
+    "name": "TEST BRIEF A"
+   },
+   "b": {
+    "category": "tanker",
+    "id": "ship:990000013",
+    "name": "TEST BRIEF B"
+   },
+   "closest_m": 222,
+   "coast_km": 9.3,
+   "last": 1800000950.0,
+   "lat": 59.601,
+   "likely": "Refuelling or moving cargo between ships",
+   "lon": 25.0,
+   "minutes": 13.8,
+   "started": 1800000125.0
+  }
+ ]
+}

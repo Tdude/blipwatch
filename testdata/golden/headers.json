@@ -1,0 +1,25 @@
+{
+ "/": {
+  "cache-control": "no-cache",
+  "content-security-policy": "default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'",
+  "content-type": "text/html; charset=utf-8",
+  "x-content-type-options": "nosniff"
+ },
+ "/api/about": {
+  "content-security-policy": "default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'",
+  "content-type": "application/json",
+  "x-content-type-options": "nosniff"
+ },
+ "/api/coastline": {
+  "cache-control": "max-age=86400",
+  "content-security-policy": "default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'",
+  "content-type": "application/json",
+  "x-content-type-options": "nosniff"
+ },
+ "/static/app.js": {
+  "cache-control": "no-cache",
+  "content-security-policy": "default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'",
+  "content-type": "text/javascript; charset=utf-8",
+  "x-content-type-options": "nosniff"
+ }
+}

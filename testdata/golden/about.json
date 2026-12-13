@@ -1,0 +1,12 @@
+{
+ "attribution": "Source: Fintraffic / digitraffic.fi, license CC 4.0 BY",
+ "paddling": false,
+ "reader": null,
+ "region": {
+  "lat": 62.5,
+  "lon": 18.0,
+  "name": "Nordics",
+  "span": 34.0
+ },
+ "show_military": false
+}

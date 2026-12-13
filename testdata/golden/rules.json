@@ -1,0 +1,92 @@
+{
+ "categories": [
+  "cargo",
+  "tanker",
+  "passenger",
+  "fast ferry",
+  "tug",
+  "pilot",
+  "rescue",
+  "police",
+  "work boat",
+  "fishing",
+  "sailing",
+  "pleasure",
+  "other",
+  "airliner",
+  "light aircraft",
+  "helicopter",
+  "fast jet",
+  "glider",
+  "balloon",
+  "drone",
+  "aircraft",
+  "military"
+ ],
+ "domains": [
+  "ship",
+  "plane"
+ ],
+ "rules": [
+  {
+   "applies_to": "ship",
+   "area": null,
+   "enabled": true,
+   "id": "too-fast",
+   "kind": "faster_than",
+   "label": "Faster than any ship (a glitch, or pirates)",
+   "text": null,
+   "value": 110.0
+  },
+  {
+   "applies_to": "ship",
+   "area": null,
+   "enabled": true,
+   "id": "gone-quiet",
+   "kind": "silent_for",
+   "label": "Gone quiet (a submarine, or just out of range)",
+   "text": null,
+   "value": 60.0
+  },
+  {
+   "applies_to": "plane",
+   "area": null,
+   "enabled": true,
+   "id": "faster-than-sound",
+   "kind": "faster_than",
+   "label": "Faster than sound (a UFO, or a tailwind)",
+   "text": null,
+   "value": 1300.0
+  },
+  {
+   "applies_to": "ship",
+   "area": null,
+   "enabled": true,
+   "id": "met-at-sea",
+   "kind": "meets_another",
+   "label": "Met another at sea (smugglers, or a pilot boat)",
+   "text": null,
+   "value": 10.0
+  },
+  {
+   "applies_to": "helicopter",
+   "area": null,
+   "enabled": true,
+   "id": "helicopter-visit",
+   "kind": "meets_another",
+   "label": "Helicopter over a ship (a rescue, or a pizza delivery)",
+   "text": null,
+   "value": 2.0
+  },
+  {
+   "applies_to": "all",
+   "area": null,
+   "enabled": true,
+   "id": "my-granny",
+   "kind": "name_contains",
+   "label": "My granny (should never be out here)",
+   "text": "my granny",
+   "value": null
+  }
+ ]
+}

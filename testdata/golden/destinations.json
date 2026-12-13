@@ -1,0 +1,50 @@
+{
+ "countries": [
+  {
+   "country": "DE",
+   "lat": 54.2,
+   "lon": 11.2,
+   "name": "Germany",
+   "ships": 2
+  },
+  {
+   "country": "DK",
+   "lat": 55.6,
+   "lon": 12.7,
+   "name": "Denmark",
+   "ships": 2
+  },
+  {
+   "country": "FI",
+   "lat": 60.1,
+   "lon": 24.9,
+   "name": "Finland",
+   "ships": 2
+  },
+  {
+   "country": "EE",
+   "lat": 59.5,
+   "lon": 24.8,
+   "name": "Estonia",
+   "ships": 1
+  },
+  {
+   "country": "PL",
+   "lat": 54.5,
+   "lon": 18.8,
+   "name": "Poland",
+   "ships": 1
+  },
+  {
+   "country": "RU",
+   "lat": 59.95,
+   "lon": 29.6,
+   "name": "Russia",
+   "ships": 1
+  }
+ ],
+ "none": 3,
+ "ships": 14,
+ "unclear": 1,
+ "working": 1
+}

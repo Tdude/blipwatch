@@ -1,0 +1,29 @@
+# blipwatch with Docker:  docker compose up -d   then open http://127.0.0.1:8377
+# Settings come from .env next to this file (see .env.example); none are required.
+services:
+  blipwatch:
+    build:
+      context: .
+      # Which version runs: the Python one unless BLIPWATCH_DOCKERFILE=go.Dockerfile is set (in .env or
+      # the shell). Both use the same port, user and data folder, so the volume is handed over as it is.
+      dockerfile: ${BLIPWATCH_DOCKERFILE:-Dockerfile}
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    ports:
+      - "127.0.0.1:8377:8377"   # this machine only; put a web server in front to show it to others
+    volumes:
+      - blipwatch-data:/app/data
+    mem_limit: 512m
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    pids_limit: 200
+
+volumes:
+  blipwatch-data:
