@@ -28,16 +28,17 @@ Both are here, both work, and both show the same page. Pick one; you do not need
 | | Python | Go |
 |---|---|---|
 | You need | Python 3.12 and [uv](https://docs.astral.sh/uv/) | nothing to run a built program; [Go](https://go.dev/dl/) 1.27 to build one |
-| What you get | a package with six commands | one program of about 13 MB |
-| Container image | about 310 MB | about 18 MB, with no shell in it |
-| Memory with every feed on | 46–79 MB after a start, 149 MB after ten hours | about 60 MB over the first half hour |
+| What you get | a package with seven commands | one program of about 13 MB in the container, 19 MB from a plain `go build` |
+| Container image | about 310 MB | 14–19 MB depending on the machine, with no shell in it |
+| Memory with every feed on | 46–79 MB after a start, 125–150 MB after ten hours to a day and a half | 45–65 MB after a start, 100–160 MB after a day, not yet level |
 | Where it lives | `src/`, `tests/`, `pyproject.toml`, `Dockerfile`, `compose.yaml` | `cmd/`, `internal/`, `assets.go`, `go.mod`, `go.Dockerfile`, `compose.go.yaml` |
 | Only here | the coverage picture (`--plot`) | feeds asked less often when nobody is looking; the map kept across a restart |
 
 They share the folder `shared/` (the page itself and the coastline), the documents, and their files:
 the accounts database, the rules, the flow grid and recordings made by one are read by the other. The Go
 tests compare its answers with answers recorded from the Python version (`testdata/golden`).
-The memory figures are single readings, not a study.
+The memory figures are a handful of readings, not a study: Go starts lower, but after a day
+or so the two are close, and Go was still creeping up.
 
 Do not run both on the same `data/` folder at the same time: each saves the whole flow file, and both ask
 the aircraft feed from your address, which has a limit.
