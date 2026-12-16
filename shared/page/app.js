@@ -417,6 +417,20 @@ function setStatus(text, bad = false) {
   $("status").classList.toggle("bad", bad);
 }
 
+// Aircraft can be old: their feed allows few questions a day. Say how old, rather than let them look live.
+function renderPlanesNote() {
+  const times = blips.filter((blip) => blip.domain === "plane").map((blip) => blip.time);
+  $("planes-note").hidden = !withPlanes;
+  if (!times.length) {
+    $("planes-note").textContent = "No aircraft yet: their feed has not answered.";
+    return;
+  }
+  const newest = times.reduce((a, b) => Math.max(a, b)), oldest = times.reduce((a, b) => Math.min(a, b));
+  const clock = new Date(newest * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  $("planes-note").textContent = `Aircraft updated ${clock} (${ago(serverTime - newest)}), `
+    + `oldest position ${ago(serverTime - oldest)}. Their feed has a daily limit.`;
+}
+
 async function poll() {
   try {
     const response = await fetch("api/blips");
@@ -425,7 +439,7 @@ async function poll() {
     blips = data.blips;
     serverTime = data.time;
     remember(blips);
-    $("planes-note").hidden = !withPlanes || blips.some((blip) => blip.domain === "plane");
+    renderPlanesNote();
     setStatus(`Live · ${new Date(serverTime * 1000).toLocaleTimeString()}`);
     renderOdd();
     renderSelected();

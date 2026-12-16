@@ -14,7 +14,7 @@ from dataclasses import dataclass
 
 KNOT_KMH = 1.852
 MAX_AGE_SECONDS = 3 * 3600  # a ship silent for longer than this leaves the picture
-PLANE_MAX_AGE_SECONDS = 30 * 60  # aircraft are forgotten sooner, but a round on a small budget takes 20 min
+PLANE_MAX_AGE_SECONDS = 24 * 3600  # aircraft stay until their feed stops showing them; when it is silent, this long
 FORGET_SECONDS = 24 * 3600  # a ship neither seen nor heard of for this long is forgotten altogether
 MILITARY_SHIP_TYPE = 35
 SPEED_NOT_AVAILABLE = 102.2  # knots: AIS sends 102.3 for "not available" and 102.2 for "that or more"
@@ -153,6 +153,14 @@ class Picture:
                 if known is None or plane.time >= known.time:
                     self._planes[plane.id] = plane
 
+    def forget_planes_before(self, when: float) -> None:
+        """Drop aircraft last seen before when: the feed has been asked everywhere since and no longer shows them.
+
+        While it does not answer nothing is dropped, so the last known aircraft stay on the map (D68).
+        """
+        with self._lock:
+            self._planes = {k: p for k, p in self._planes.items() if p.time >= when}
+
     def _forget_unheard(self, now: float) -> None:
         """Drop what is known of a ship with no position that has not been heard of for FORGET_SECONDS (D63).
 
@@ -171,7 +179,7 @@ class Picture:
             del self._unseen_since[mmsi]
 
     def snapshot(self, now: float) -> list[Blip]:
-        """Ships with a known type and every aircraft, as long as their position is fresh; older ones are forgotten."""
+        """Ships with a known type and a fresh position, and the last known aircraft; older ones are forgotten."""
         with self._lock:
             self._planes = {k: p for k, p in self._planes.items() if now - p.time <= PLANE_MAX_AGE_SECONDS}
             planes = list(self._planes.values())

@@ -100,8 +100,21 @@ def test_a_day_never_costs_more_than_the_budget():
 
 
 def test_the_feeds_own_count_is_believed():
-    said = {"x-ratelimit-remaining": "10", "x-ratelimit-reset": "36000"}
-    assert planes.Budget(500).after(0, said).pause(0) == 3600
+    noon = planes.DAY_SECONDS / 2
+    said = {"x-ratelimit-remaining": "10", "x-ratelimit-reset": str(planes.DAY_SECONDS // 2)}
+    assert planes.Budget(500).after(noon, said).asked == 490
+    shorter = {"x-ratelimit-remaining": "0", "x-ratelimit-reset": "600"}
+    assert planes.Budget(500).after(noon, shorter).pause(noon) == 600
+    spent = {"x-ratelimit-remaining": "0", "x-ratelimit-reset": str(planes.DAY_SECONDS // 2)}
+    assert planes.Budget(500).after(noon, spent).pause(noon) == noon + 1
+
+
+def test_aircraft_stay_until_newer_answers_leave_them_out():
+    picture = Picture()
+    picture.set_planes([planes.parse_aircraft(AC, 1000.0)])
+    assert len(picture.snapshot(1000 + 20 * 3600)) == 1
+    picture.forget_planes_before(2000)
+    assert picture.snapshot(2000) == []
 
 
 def test_nordic_circles_fit_the_feed_limit():

@@ -182,7 +182,7 @@ Environment variables, listed with comments in `.env.example`. Both versions rea
 | `BLIPWATCH_PORT`, `BLIPWATCH_HOST` | 8377, 127.0.0.1 | Where the page is served |
 | `BLIPWATCH_DB`, `BLIPWATCH_RULES`, `BLIPWATCH_FLOW` | files in `data/` | Where accounts and encounters, rules and the flow grid are kept |
 | `BLIPWATCH_PLANES=0` | on | Leaves aircraft out |
-| `BLIPWATCH_PLANES_PER_DAY` | 500 | Questions to the aircraft feed in a day, spread over the day; 500 is what adsb.lol allows without a key |
+| `BLIPWATCH_PLANES_PER_DAY` | 500 | Questions to the aircraft feed in a day, most of them between 07 and 22 Swedish time; 500 is what adsb.lol allows without a key |
 | `BLIPWATCH_ADSB_KEY` | none | A key from adsb.lol, which allows more: raise the number above to match |
 | `BLIPWATCH_WEATHER` | `on` | `private` shows paddling weather to signed-in people only, `off` to nobody |
 | `BLIPWATCH_SHOW_MILITARY=1` | off | Lets an admin switch military vessels and aircraft into the picture |

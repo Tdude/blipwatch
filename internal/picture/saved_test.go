@@ -50,3 +50,40 @@ func TestThePictureComesBackAfterARestart(t *testing.T) {
 		t.Errorf("an older kept report replaced a newer one, or a broken one got in: %+v", shown)
 	}
 }
+
+func TestAircraftStayUntilTheFeedStopsShowingThemAndComeBackAfterARestart(t *testing.T) {
+	height := 9000.0
+	before := New(true)
+	before.SetPlanes([]Blip{
+		{ID: "plane:a", Domain: "plane", Name: "SAS1", Category: "airliner", Lat: 60, Lon: 18, Time: 1000, AltitudeM: &height, Source: "aircraft"},
+		{ID: "plane:b", Domain: "plane", Name: "JET", Category: "military", Lat: 61, Lon: 18, Time: 5000, Source: "aircraft"}})
+	const hoursLater = 1000 + 20*3600
+	if len(before.Snapshot(hoursLater)) != 2 {
+		t.Fatal("aircraft left the map although the feed said nothing new")
+	}
+	text, err := json.Marshal(before.Save())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var kept Saved
+	if err := json.Unmarshal(text, &kept); err != nil {
+		t.Fatal(err)
+	}
+	after := New(true)
+	after.RestorePlanes(kept)
+	if !reflect.DeepEqual(after.Snapshot(hoursLater), before.Snapshot(hoursLater)) {
+		t.Errorf("after: %+v", after.Snapshot(hoursLater))
+	}
+	hidden := New(false)
+	hidden.RestorePlanes(kept)
+	if shown := hidden.Snapshot(hoursLater); len(shown) != 1 || shown[0].Name != "SAS1" {
+		t.Errorf("with the switch off: %+v", shown)
+	}
+	before.ForgetPlanesBefore(2000)
+	if shown := before.Snapshot(hoursLater); len(shown) != 1 || shown[0].Name != "JET" {
+		t.Errorf("after newer answers: %+v", shown)
+	}
+	if len(after.Snapshot(1000+planeMaxAgeSeconds+5000)) != 0 {
+		t.Error("aircraft stayed for more than a day")
+	}
+}

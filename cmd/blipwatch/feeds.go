@@ -30,10 +30,11 @@ const (
 	pictureSaveEvery   = 5 * time.Minute  // the picture is kept this often, and on the way out
 	reportEvery        = 10 * time.Minute // the count of questions is logged this often
 	pictureKey         = "picture"
-	keptTooOld         = 3 * 3600 // seconds: every ship in an older kept picture would have left the map anyway
-	seedNotNeededUnder = 300      // seconds: a kept picture this fresh is not asked for again at start
-	barentsOverlap     = 10       // seconds asked again before the kept picture, so nothing falls between
-	blipsEvery         = 1.0      // seconds one built map answer serves everyone (see web.Config)
+	keptTooOld         = 3 * 3600  // seconds: every ship in an older kept picture would have left the map anyway
+	planesTooOld       = 24 * 3600 // seconds: aircraft come back from a kept picture up to this old
+	seedNotNeededUnder = 300       // seconds: a kept picture this fresh is not asked for again at start
+	barentsOverlap     = 10        // seconds asked again before the kept picture, so nothing falls between
+	blipsEvery         = 1.0       // seconds one built map answer serves everyone (see web.Config)
 )
 
 // feedSettings is what the environment says about the feeds that are asked.
@@ -118,7 +119,7 @@ func (f feedSettings) sources() []string {
 	return credits
 }
 
-// savePicture keeps the ships for the next start.
+// savePicture keeps the ships and aircraft for the next start.
 func savePicture(p *picture.Picture, kept *store.Kept, when float64) {
 	text, err := json.Marshal(p.Save())
 	if err == nil {
@@ -131,26 +132,31 @@ func savePicture(p *picture.Picture, kept *store.Kept, when float64) {
 
 // restorePicture puts the kept ships back and tells the keeper how old they are, so that nothing
 // looks silent only because the program was away. It returns the kept picture's age in seconds;
-// false when there was none worth using.
+// false when there was none worth using for the ships. Aircraft are put back from an older one too (D68).
 func restorePicture(p *picture.Picture, kept *store.Kept, k *keeper.Keeper, when float64) (age float64, restored bool) {
 	text, saved, found, err := kept.Get(pictureKey)
 	if err != nil {
 		log.Printf("starting with an empty picture: %v", err)
 		return 0, false
 	}
-	if age = when - saved; !found || age < 0 || age > keptTooOld {
+	if age = when - saved; !found || age < 0 || age > planesTooOld {
 		return 0, false
 	}
-	var ships picture.Saved
-	if err := json.Unmarshal(text, &ships); err != nil {
+	var saw picture.Saved
+	if err := json.Unmarshal(text, &saw); err != nil {
 		log.Printf("starting with an empty picture: the kept one cannot be read (%v)", err)
 		return 0, false
 	}
-	p.Restore(ships)
+	p.RestorePlanes(saw)
+	if age > keptTooOld {
+		log.Printf("picture kept %.0f s ago: too old for the ships, %d aircraft are back", age, len(saw.Planes))
+		return 0, false
+	}
+	p.Restore(saw)
 	for _, source := range []string{digitraffic.Source, barents.Source} {
 		k.HeardAt(source, saved)
 	}
-	log.Printf("picture kept %.0f s ago: %d ships are back", age, len(ships.Ships))
+	log.Printf("picture kept %.0f s ago: %d ships and %d aircraft are back", age, len(saw.Ships), len(saw.Planes))
 	return age, true
 }
 

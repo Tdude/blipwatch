@@ -10,7 +10,7 @@ import (
 
 const (
 	maxAgeSeconds      = 3 * 3600  // a ship silent for longer than this leaves the picture
-	planeMaxAgeSeconds = 30 * 60   // aircraft are forgotten sooner, but a round on a small budget takes 20 min
+	planeMaxAgeSeconds = 24 * 3600 // aircraft stay until their feed stops showing them; when it is silent, this long
 	forgetSeconds      = 24 * 3600 // a ship neither seen nor heard of for this long is forgotten altogether
 	nameLength         = 60
 	destinationLength  = 40
@@ -140,8 +140,21 @@ func (p *Picture) SetPlanes(planes []Blip) {
 	}
 }
 
-// Snapshot returns ships with a known type and every aircraft whose position is fresh, ships first,
-// each group ordered by id. Older ones are forgotten.
+// ForgetPlanesBefore drops aircraft last seen before when: the feed has been asked everywhere since
+// then and no longer shows them. While it does not answer nothing is dropped, so the last known
+// aircraft stay on the map (D68).
+func (p *Picture) ForgetPlanesBefore(when float64) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for id, plane := range p.planes {
+		if plane.Time < when {
+			delete(p.planes, id)
+		}
+	}
+}
+
+// Snapshot returns ships with a known type whose position is fresh and the last known aircraft,
+// ships first, each group ordered by id. Older ones are forgotten.
 func (p *Picture) Snapshot(now float64) []Blip {
 	p.mu.Lock()
 	defer p.mu.Unlock()

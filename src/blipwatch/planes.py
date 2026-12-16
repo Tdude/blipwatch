@@ -24,6 +24,11 @@ ATTRIBUTION = "Aircraft: adsb.lol contributors, ODbL"
 PAUSE_SECONDS = 6.0  # the shortest wait between two requests (3 s drew "429"); most are longer, see Budget
 DEFAULT_PER_DAY = 500  # what the feed allows one address without a key; a key allows more
 DAY_SECONDS = 24 * 3600
+# The UTC day in stretches (end, weight): most requests go to 05-21 UTC, which covers 07-22 in Sweden. The last one
+# ends a second late, so that neither rounding nor a slightly fast clock asks too early.
+STRETCHES = ((5 * 3600, 0.25), (21 * 3600, 1.0), (DAY_SECONDS + 1, 0.25))
+SAME_WINDOW_SECONDS = 15 * 60  # the feed's own count is the day's when it ends this near midnight
+MISSING_AFTER_SECONDS = 15 * 60  # an aircraft this much older than the oldest circle's last answer has left
 FIRST_BACKOFF_SECONDS = 30.0
 MAX_BACKOFF_SECONDS = 120.0
 TIMEOUT_SECONDS = 15
@@ -95,6 +100,12 @@ def _header_number(headers: Mapping[str, str], name: str) -> int | None:
     return int(text) if text.isascii() and text.isdigit() else None
 
 
+def _weight_left(at: float) -> float:
+    """The rest of the day in weighted seconds, at so many seconds into it."""
+    starts = (0, *(end for end, _ in STRETCHES))
+    return sum(max(end - max(at, start), 0) * weight for start, (end, weight) in zip(starts, STRETCHES, strict=False))
+
+
 @dataclass(frozen=True)
 class Budget:
     """Spreads the requests allowed in a UTC day (the feed's window too) over what is left of it.
@@ -112,15 +123,25 @@ class Budget:
         day = int(now // DAY_SECONDS)
         left = _header_number(headers, "x-ratelimit-remaining")
         reset = _header_number(headers, "x-ratelimit-reset")
-        said = left is not None and reset is not None
-        return Budget(self.per_day, day, self.asked + 1 if day == self.day else 1,
-                      min(reset, DAY_SECONDS) / max(left, 1) if said else 0.0)
+        asked = self.asked + 1 if day == self.day else 1
+        if left is None or reset is None:
+            return Budget(self.per_day, day, asked)
+        if abs(reset - (DAY_SECONDS - now % DAY_SECONDS)) <= SAME_WINDOW_SECONDS:
+            return Budget(self.per_day, day, max(asked, self.per_day - left))
+        return Budget(self.per_day, day, asked, min(reset, DAY_SECONDS) / max(left, 1))
 
     def pause(self, now: float) -> float:
         """The wait that makes what is left last until the day is over."""
-        left = self.per_day - self.asked
-        # A second late, so that neither rounding nor a slightly fast clock asks too early.
-        return max((DAY_SECONDS + 1 - now % DAY_SECONDS) / max(left, 1), self.feed_pause)
+        start = now % DAY_SECONDS
+        share = _weight_left(start) / max(self.per_day - self.asked, 1)
+        at = start
+        for end, weight in STRETCHES:
+            here = max(end - at, 0) * weight
+            if share <= here:
+                at += share / weight
+                break
+            share, at = share - here, max(at, end)
+        return max(at - start, self.feed_pause)
 
 
 def per_day_setting() -> int:
@@ -144,6 +165,7 @@ def follow(picture: Picture, region: Region, stop: threading.Event, pause: float
     """Ask circle after circle until stopped, within the day's budget. Errors slow the loop; they never end it."""
     backoff, budget = pause, Budget(per_day)
     headers = _request_headers()
+    answered_at: dict[tuple[float, float], float] = {}
     with httpx.Client(headers=headers, timeout=TIMEOUT_SECONDS) as client:
         while not stop.is_set():
             for lat, lon in region.plane_circles:
@@ -153,6 +175,9 @@ def follow(picture: Picture, region: Region, stop: threading.Event, pause: float
                     answered = response.headers
                     body = response.raise_for_status().json()
                     picture.set_planes(parse_response(body, picture.show_military))
+                    answered_at = {**answered_at, (lat, lon): time.time()}
+                    if len(answered_at) == len(region.plane_circles):
+                        picture.forget_planes_before(min(answered_at.values()) - MISSING_AFTER_SECONDS)
                     budget, backoff = budget.after(time.time(), answered), pause
                     delay = max(pause, budget.pause(time.time()))
                 except (httpx.HTTPError, ValueError) as exc:

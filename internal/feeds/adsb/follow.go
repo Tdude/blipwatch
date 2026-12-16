@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/Tdude/blipwatch/internal/picture"
@@ -20,6 +21,8 @@ const (
 	maxBackoff   = 120 * time.Second
 	timeout      = 15 * time.Second
 	largestBody  = 32 << 20
+	// missingAfter: an aircraft this much older than the oldest circle's last answer has left.
+	missingAfter = 15 * time.Minute
 )
 
 // Keeper is what the feed needs from the keeper: the pause between questions, and the count.
@@ -107,7 +110,7 @@ func (f Feed) Follow(ctx context.Context) {
 	}
 	idleRound := f.IdleRound / time.Duration(len(circles))
 	backoff, left := f.Pause, budget{perDay: f.PerDay}
-	askedAt := make([]float64, len(circles))
+	answered := make([]float64, len(circles)) // when each circle was last answered; 0: not yet
 	for at := 0; ctx.Err() == nil; at = (at + 1) % len(circles) {
 		body, header, err := f.fetch(ctx, circles[at])
 		if ctx.Err() != nil {
@@ -115,12 +118,12 @@ func (f Feed) Follow(ctx context.Context) {
 		}
 		f.Keeper.Asked(Source, err == nil)
 		now := f.Clock()
-		left, askedAt[at] = left.after(now, header), now
+		left = left.after(now, header)
 		if err != nil {
 			backoff = min(max(backoff*2, firstBackoff), maxBackoff)
 			wait := max(backoff, retryAfter(header))
-			if pause, spent := left.even(now); spent {
-				wait = max(wait, pause)
+			if left.spent() {
+				wait = max(wait, left.untilMore(now))
 			}
 			f.Logf("aircraft feed: %v; trying again in %.0f s", err, wait.Seconds())
 			if !sleep(ctx, wait) {
@@ -130,7 +133,11 @@ func (f Feed) Follow(ctx context.Context) {
 		}
 		backoff = f.Pause
 		f.Picture.SetPlanes(ParseResponse(body, now, f.Picture.ShowMilitary()))
-		stale := now-askedAt[(at+1)%len(circles)] > staleAfter.Seconds()
+		answered[at] = now
+		if oldest := slices.Min(answered); oldest > 0 {
+			f.Picture.ForgetPlanesBefore(oldest - missingAfter.Seconds())
+		}
+		stale := now-answered[(at+1)%len(circles)] > staleAfter.Seconds()
 		busy, idle := left.pauses(now, f.Pause, stale)
 		if !f.Keeper.Wait(ctx, busy, max(idle, idleRound)) {
 			return

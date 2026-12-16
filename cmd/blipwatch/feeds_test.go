@@ -76,19 +76,24 @@ func TestThePictureIsKeptAndComesBackWithItsAge(t *testing.T) {
 	}
 	digitraffic.Apply(before, "vessels-v2/1/metadata", []byte(`{"name": "KEPT", "type": 70}`), nil)
 	digitraffic.Apply(before, "vessels-v2/1/location", []byte(`{"lat": 60, "lon": 25, "sog": 5, "time": 990}`), nil)
+	before.SetPlanes([]picture.Blip{{ID: "plane:a", Domain: "plane", Name: "SAS1", Lat: 60, Lon: 18, Time: 990}})
 	savePicture(before, kept, 1000)
 	savePicture(before, kept, 1010) // again: the newer one replaces the older
 
 	after := picture.New(false)
 	age, restored := restorePicture(after, kept, watch, 1100)
-	if !restored || age != 90 || len(after.Snapshot(1100)) != 1 || after.Snapshot(1100)[0].Name != "KEPT" {
+	if !restored || age != 90 || len(after.Snapshot(1100)) != 2 || after.Snapshot(1100)[0].Name != "KEPT" {
 		t.Errorf("age %v, restored %v, ships %+v", age, restored, after.Snapshot(1100))
 	}
 	if heard, known := watch.LastHeard(digitraffic.Source); !known || heard != 1010 {
 		t.Errorf("the feed counts as heard at %v", heard)
 	}
-	if _, restored := restorePicture(picture.New(false), kept, watch, 1010+keptTooOld+1); restored {
+	old := picture.New(false)
+	if _, restored := restorePicture(old, kept, watch, 1010+keptTooOld+1); restored {
 		t.Error("a picture older than any ship may be was restored")
+	}
+	if shown := old.Snapshot(1010 + keptTooOld + 1); len(shown) != 1 || shown[0].Name != "SAS1" {
+		t.Errorf("only the aircraft should be back from an old picture: %+v", shown)
 	}
 	if err := kept.Put(pictureKey, 1010, []byte("not json")); err != nil {
 		t.Fatal(err)

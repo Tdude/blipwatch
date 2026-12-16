@@ -2,71 +2,85 @@ package adsb
 
 import (
 	"net/http"
+	"strconv"
 	"testing"
 	"time"
 )
 
-func said(left, reset string) http.Header {
+const someDay = 20 * daySeconds
+
+func said(left, reset int) http.Header {
 	header := http.Header{}
-	header.Set("X-RateLimit-Remaining", left)
-	header.Set("X-RateLimit-Reset", reset)
+	header.Set("X-RateLimit-Remaining", strconv.Itoa(left))
+	header.Set("X-RateLimit-Reset", strconv.Itoa(reset))
 	return header
 }
 
-// A whole day is played through, always watched or never: the cap must hold, and questions must
-// still be left over for the evening.
-func TestADayNeverCostsMoreThanTheBudget(t *testing.T) {
-	const circles, start = 7, 20 * daySeconds
+// playDay asks through a whole day, always watched or never. It answers how many questions were
+// asked and the longest a circle went unasked between 07 and 22 in Swedish winter time.
+func playDay(perDay int, watched bool) (asked int, oldest time.Duration) {
+	const circles, from, to = 7, someDay + 6*hourSeconds, someDay + 21*hourSeconds
+	b, last := budget{perDay: perDay}, [circles]float64{}
+	for now, at := float64(someDay), 0; now < someDay+daySeconds; at = (at + 1) % circles {
+		if last[at] >= from && now <= to {
+			oldest = max(oldest, toDuration(now-last[at]))
+		}
+		asked++
+		b, last[at] = b.after(now, nil), now
+		busy, idle := b.pauses(now, Pause, now-last[(at+1)%circles] > staleAfter.Seconds())
+		if watched {
+			now += busy.Seconds()
+		} else {
+			now += idle.Seconds()
+		}
+	}
+	return asked, oldest
+}
+
+func TestADayKeepsToTheBudgetAndTheDaytimeStaysFresh(t *testing.T) {
 	for _, perDay := range []int{1, 500, 1000, 7200} {
 		for _, watched := range []bool{true, false} {
-			b, asked, evening := budget{perDay: perDay}, 0, 0
-			last := [circles]float64{}
-			for now, at := float64(start), 0; now < start+daySeconds; at = (at + 1) % circles {
-				asked++
-				if now > start+daySeconds*3/4 {
-					evening++
-				}
-				b, last[at] = b.after(now, nil), now
-				busy, idle := b.pauses(now, Pause, now-last[(at+1)%circles] > staleAfter.Seconds())
-				if !watched {
-					busy = idle
-				}
-				now += busy.Seconds()
+			asked, oldest := playDay(perDay, watched)
+			t.Logf("%d a day, watched %v: %d asked, oldest daytime circle %v", perDay, watched, asked, oldest.Round(time.Second))
+			if asked > perDay {
+				t.Errorf("%d a day, watched %v: %d asked", perDay, watched, asked)
 			}
-			if asked > perDay || (perDay >= 500 && evening < circles) {
-				t.Errorf("%d a day, watched %v: %d asked, %d in the evening", perDay, watched, asked, evening)
+			if perDay >= DefaultPerDay && (oldest == 0 || oldest > time.Hour) {
+				t.Errorf("%d a day, watched %v: a circle was %v old in the daytime", perDay, watched, oldest)
 			}
 		}
 	}
 }
 
 func TestTheFeedsOwnCountIsBelieved(t *testing.T) {
-	b := budget{perDay: 500}.after(1000, said("10", "36000"))
-	if even, spent := b.even(1000); even != time.Hour || spent {
-		t.Errorf("ten left for ten hours: %v %v", even, spent)
+	noon := float64(someDay + daySeconds/2)
+	restarted := budget{perDay: 500}.after(noon, said(10, daySeconds/2))
+	if restarted.asked != 490 || restarted.spent() || restarted.ahead(noon) {
+		t.Errorf("ten left at noon: %+v", restarted)
 	}
-	b = b.after(1000, said("0", "600"))
-	if busy, idle := b.pauses(1000, Pause, true); busy != 10*time.Minute || idle != busy {
+	if out := (budget{perDay: 500}).after(noon, said(0, daySeconds/2)); !out.spent() || out.untilMore(noon) != (daySeconds/2+1)*time.Second {
+		t.Errorf("nothing left at noon: %v", out.untilMore(noon))
+	}
+	short := budget{perDay: 500}.after(noon, said(0, 600)) // a shorter window than the day
+	if busy, idle := short.pauses(noon, Pause, true); busy != 10*time.Minute || idle != busy {
 		t.Errorf("nothing left for ten minutes: %v %v", busy, idle)
 	}
 }
 
 func TestANewDayFillsTheBudget(t *testing.T) {
-	b := budget{perDay: 2}.after(10, nil).after(20, nil)
-	if pause, spent := b.even(20); !spent || pause != (daySeconds+1-20)*time.Second {
-		t.Errorf("a spent budget: %v %v", pause, spent)
-	}
-	if _, spent := b.after(daySeconds+1, nil).even(daySeconds + 1); spent {
-		t.Error("still spent the next day")
+	b := budget{perDay: 2}.after(someDay+10, nil).after(someDay+20, nil)
+	if !b.spent() || b.after(someDay+daySeconds+1, nil).spent() {
+		t.Error("the budget does not follow the day")
 	}
 }
 
 func TestAVisitorGetsAQuickFirstRound(t *testing.T) {
-	b := budget{perDay: 500}.after(daySeconds/2, nil) // noon, and hardly anything asked
-	if busy, _ := b.pauses(daySeconds/2, Pause, true); busy != Pause {
+	noon := float64(someDay + daySeconds/2)
+	b := budget{perDay: 500}.after(noon, nil) // hardly anything asked
+	if busy, _ := b.pauses(noon, Pause, true); busy != Pause {
 		t.Errorf("a stale circle waits %v", busy)
 	}
-	if busy, _ := b.pauses(daySeconds/2, Pause, false); busy <= Pause {
+	if busy, _ := b.pauses(noon, Pause, false); busy <= Pause {
 		t.Errorf("a fresh circle waits only %v", busy)
 	}
 }
