@@ -11,6 +11,8 @@ import os
 import sys
 import threading
 import time
+from collections.abc import Mapping
+from dataclasses import dataclass
 
 import httpx
 
@@ -19,7 +21,9 @@ from blipwatch.region import Region
 
 API = "https://api.adsb.lol/v2/point"
 ATTRIBUTION = "Aircraft: adsb.lol contributors, ODbL"
-PAUSE_SECONDS = 6.0  # between two requests: seven circles are refreshed about every 40 s (3 s drew "429")
+PAUSE_SECONDS = 6.0  # the shortest wait between two requests (3 s drew "429"); most are longer, see Budget
+DEFAULT_PER_DAY = 500  # what the feed allows one address without a key; a key allows more
+DAY_SECONDS = 24 * 3600
 FIRST_BACKOFF_SECONDS = 30.0
 MAX_BACKOFF_SECONDS = 120.0
 TIMEOUT_SECONDS = 15
@@ -86,23 +90,76 @@ def parse_response(body: object, show_military: bool = False) -> list[Blip]:
     return [blip for blip in blips if blip is not None]
 
 
-def fetch_circle(client: httpx.Client, lat: float, lon: float, radius_nm: int) -> object:
-    return client.get(f"{API}/{lat}/{lon}/{radius_nm}").raise_for_status().json()
+def _header_number(headers: Mapping[str, str], name: str) -> int | None:
+    text = headers.get(name, "").strip()
+    return int(text) if text.isascii() and text.isdigit() else None
 
 
-def follow(picture: Picture, region: Region, stop: threading.Event, pause: float = PAUSE_SECONDS) -> None:
-    """Ask circle after circle until stopped. Errors slow the loop down; they never end it."""
-    delay = pause
-    headers = {"User-Agent": os.getenv("BLIPWATCH_USER_AGENT", "flight-map/0.1")}
+@dataclass(frozen=True)
+class Budget:
+    """Spreads the requests allowed in a UTC day (the feed's window too) over what is left of it.
+
+    What the feed's answers say is left counts as well, so a restart does not start from a full budget.
+    """
+
+    per_day: int
+    day: int = -1
+    asked: int = 0
+    feed_pause: float = 0.0  # the pause by the feed's own count; 0 when it did not say
+
+    def after(self, now: float, headers: Mapping[str, str]) -> Budget:
+        """The budget once one more request has been made, answered with these headers."""
+        day = int(now // DAY_SECONDS)
+        left = _header_number(headers, "x-ratelimit-remaining")
+        reset = _header_number(headers, "x-ratelimit-reset")
+        said = left is not None and reset is not None
+        return Budget(self.per_day, day, self.asked + 1 if day == self.day else 1,
+                      min(reset, DAY_SECONDS) / max(left, 1) if said else 0.0)
+
+    def pause(self, now: float) -> float:
+        """The wait that makes what is left last until the day is over."""
+        left = self.per_day - self.asked
+        # A second late, so that neither rounding nor a slightly fast clock asks too early.
+        return max((DAY_SECONDS + 1 - now % DAY_SECONDS) / max(left, 1), self.feed_pause)
+
+
+def per_day_setting() -> int:
+    text = os.getenv("BLIPWATCH_PLANES_PER_DAY", "").strip() or str(DEFAULT_PER_DAY)
+    if not (text.isascii() and text.isdigit() and 1 <= int(text) <= 1_000_000):
+        raise SystemExit("BLIPWATCH_PLANES_PER_DAY must be a number from 1 to 1000000")
+    return int(text)
+
+
+def fetch_circle(client: httpx.Client, lat: float, lon: float, radius_nm: int) -> httpx.Response:
+    return client.get(f"{API}/{lat}/{lon}/{radius_nm}")
+
+
+def _request_headers() -> dict[str, str]:
+    key = os.getenv("BLIPWATCH_ADSB_KEY", "").strip()
+    return {"User-Agent": os.getenv("BLIPWATCH_USER_AGENT", "flight-map/0.1"), **({"X-Api-Key": key} if key else {})}
+
+
+def follow(picture: Picture, region: Region, stop: threading.Event, pause: float = PAUSE_SECONDS,
+           per_day: int = DEFAULT_PER_DAY) -> None:
+    """Ask circle after circle until stopped, within the day's budget. Errors slow the loop; they never end it."""
+    backoff, budget = pause, Budget(per_day)
+    headers = _request_headers()
     with httpx.Client(headers=headers, timeout=TIMEOUT_SECONDS) as client:
         while not stop.is_set():
             for lat, lon in region.plane_circles:
+                answered: Mapping[str, str] = {}
                 try:
-                    picture.set_planes(parse_response(fetch_circle(client, lat, lon, region.plane_radius_nm),
-                                                      picture.show_military))
-                    delay = pause
+                    response = fetch_circle(client, lat, lon, region.plane_radius_nm)
+                    answered = response.headers
+                    body = response.raise_for_status().json()
+                    picture.set_planes(parse_response(body, picture.show_military))
+                    budget, backoff = budget.after(time.time(), answered), pause
+                    delay = max(pause, budget.pause(time.time()))
                 except (httpx.HTTPError, ValueError) as exc:
-                    delay = min(max(delay * 2, FIRST_BACKOFF_SECONDS), MAX_BACKOFF_SECONDS)
+                    budget = budget.after(time.time(), answered)
+                    backoff = min(max(backoff * 2, FIRST_BACKOFF_SECONDS), MAX_BACKOFF_SECONDS)
+                    asked_to_wait = min(_header_number(answered, "retry-after") or 0, DAY_SECONDS)
+                    delay = max(backoff, asked_to_wait, budget.pause(time.time()))
                     print(f"aircraft feed: {exc}; trying again in {delay:.0f} s", file=sys.stderr, flush=True)
                 if stop.wait(delay):
                     return
@@ -111,5 +168,5 @@ def follow(picture: Picture, region: Region, stop: threading.Event, pause: float
 def start(picture: Picture, region: Region) -> threading.Event:
     """Follow the aircraft feed in a background thread; set the returned event to stop it."""
     stop = threading.Event()
-    threading.Thread(target=follow, args=(picture, region, stop), daemon=True, name="planes").start()
+    threading.Thread(target=follow, args=(picture, region, stop, PAUSE_SECONDS, per_day_setting()), daemon=True, name="planes").start()
     return stop

@@ -69,3 +69,4 @@ documents. A decision that replaces an older one says so; the older line stays.
 - D64 — Waiting needs a known speed under 2 km/h and a minute actually waited; a cell is drawn as a waiting place from five minutes (changes the rule of D13).
 - D65 — The public repository starts at one commit; the account name in the tests is a made-up one.
 - D66 — This file is one line per decision.
+- D67 — Aircraft questions are capped per day (500 without a key, as adsb.lol now allows) and spread over the day, faster while somebody watches; aircraft stay 30 minutes on the map (changes the timetable of D15 and D41).

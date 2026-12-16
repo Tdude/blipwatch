@@ -149,16 +149,16 @@ func (c *counting) Asked(source string, answered bool) {
 func TestFollowAsksCircleAfterCircleCountsAndStops(t *testing.T) {
 	var asked []string
 	feed := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		asked = append(asked, r.URL.Path+" "+r.Header.Get("User-Agent"))
+		asked = append(asked, r.URL.Path+" "+r.Header.Get("User-Agent")+" "+r.Header.Get("X-Api-Key"))
 		fmt.Fprintf(w, `{"now": 1000000, "ac": [%s]}`, sample)
 	}))
 	defer feed.Close()
 	ctx, stop := context.WithCancel(context.Background())
 	keeper, p := &counting{stop: stop}, picture.New(false)
 	Feed{Picture: p, Region: region.Region{PlaneCircles: []region.Circle{{Lat: 1.5, Lon: 2}, {Lat: 3, Lon: 4}}, PlaneRadiusNm: 250}, Keeper: keeper,
-		IdleRound: 300 * time.Second, UserAgent: "test/1", Clock: func() float64 { return 1000 }, Logf: t.Logf,
+		IdleRound: 300 * time.Second, UserAgent: "test/1", Key: "made-up", PerDay: 100000, Clock: func() float64 { return 1000 }, Logf: t.Logf,
 		BaseURL: feed.URL}.Follow(ctx)
-	if len(asked) != 2 || asked[0] != "/1.5/2/250 test/1" || asked[1] != "/3/4/250 test/1" {
+	if len(asked) != 2 || asked[0] != "/1.5/2/250 test/1 made-up" || asked[1] != "/3/4/250 test/1 made-up" {
 		t.Errorf("asked: %v", asked)
 	}
 	if keeper.total != 2 || keeper.answered != 2 || keeper.waits[0] != 150*time.Second {
@@ -171,6 +171,7 @@ func TestFollowAsksCircleAfterCircleCountsAndStops(t *testing.T) {
 
 func TestAFailingFeedIsCountedAndSlowsTheLoopDown(t *testing.T) {
 	feed := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Retry-After", "3600")
 		http.Error(w, "slow down", http.StatusTooManyRequests)
 	}))
 	defer feed.Close()
@@ -184,7 +185,7 @@ func TestAFailingFeedIsCountedAndSlowsTheLoopDown(t *testing.T) {
 	if keeper.total != 1 || keeper.answered != 0 || len(keeper.waits) != 0 {
 		t.Errorf("counted: %d asked, %d answered, %d ordinary pauses", keeper.total, keeper.answered, len(keeper.waits))
 	}
-	if said != "aircraft feed: the feed answered 429; trying again in 30 s" {
+	if said != "aircraft feed: the feed answered 429; trying again in 3600 s" {
 		t.Errorf("said: %q", said)
 	}
 }

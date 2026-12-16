@@ -410,6 +410,8 @@ function remember(list) {
   for (const id of trails.keys()) if (!seen.has(id)) trails.delete(id);
 }
 
+let withPlanes = false; // whether this server follows aircraft at all
+
 function setStatus(text, bad = false) {
   $("status").textContent = text;
   $("status").classList.toggle("bad", bad);
@@ -423,6 +425,7 @@ async function poll() {
     blips = data.blips;
     serverTime = data.time;
     remember(blips);
+    $("planes-note").hidden = !withPlanes || blips.some((blip) => blip.domain === "plane");
     setStatus(`Live · ${new Date(serverTime * 1000).toLocaleTimeString()}`);
     renderOdd();
     renderSelected();
@@ -448,6 +451,7 @@ async function start() {
     coast = coastline.lines;
     rules = ruleData.rules;
     home = about.region;
+    withPlanes = about.attribution.includes("adsb.lol");
     goHome();
     Paddling.start(about.paddling === true);
     $("f-applies").replaceChildren(...["all", ...ruleData.domains, ...ruleData.categories].map((c) => {

@@ -69,7 +69,7 @@ def test_follow_survives_errors_and_stops(monkeypatch):
         if len(calls) == 1:
             raise httpx.ConnectError("down")
         stop.set()
-        return {"now": 1000000, "ac": [AC]}
+        return httpx.Response(200, json={"now": 1000000, "ac": [AC]}, request=httpx.Request("GET", "https://feed.test"))
 
     monkeypatch.setattr(planes, "fetch_circle", fake_fetch)
     region = Region("test", 0, 0, 1, plane_circles=((1.0, 2.0), (3.0, 4.0)))
@@ -77,6 +77,31 @@ def test_follow_survives_errors_and_stops(monkeypatch):
     planes.follow(picture, region, stop, pause=0.0)
     assert calls == [(1.0, 2.0), (3.0, 4.0)]
     assert [b.name for b in picture.snapshot(1000)] == ["SAS4040"]
+
+
+def test_a_refusal_is_waited_out_and_the_key_is_sent(monkeypatch):
+    stop, waits = threading.Event(), []
+    refusal = httpx.Response(429, headers={"Retry-After": "90000"}, request=httpx.Request("GET", "https://feed.test"))
+    monkeypatch.setenv("BLIPWATCH_ADSB_KEY", "made-up")
+    sent = []
+    monkeypatch.setattr(planes, "fetch_circle", lambda client, *_: sent.append(client.headers["x-api-key"]) or refusal)
+    monkeypatch.setattr(stop, "wait", lambda timeout=None: waits.append(timeout) or True)
+    planes.follow(Picture(), NORDICS, stop)
+    assert waits == [planes.DAY_SECONDS] and sent == ["made-up"]
+
+
+def test_a_day_never_costs_more_than_the_budget():
+    for per_day in (1, 500, 1000):
+        now, asked, budget = 0.0, 0, planes.Budget(per_day)
+        while now < planes.DAY_SECONDS:
+            asked, budget = asked + 1, budget.after(now, {})
+            now += max(planes.PAUSE_SECONDS, budget.pause(now))
+        assert per_day * 0.9 <= asked <= per_day
+
+
+def test_the_feeds_own_count_is_believed():
+    said = {"x-ratelimit-remaining": "10", "x-ratelimit-reset": "36000"}
+    assert planes.Budget(500).after(0, said).pause(0) == 3600
 
 
 def test_nordic_circles_fit_the_feed_limit():

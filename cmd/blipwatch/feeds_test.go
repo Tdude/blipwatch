@@ -39,6 +39,15 @@ func TestFeedSettings(t *testing.T) {
 	if _, err := readFeedSettings(env(map[string]string{"BLIPWATCH_WEATHER": "sunny"})); err == nil {
 		t.Error("an unknown weather setting was accepted")
 	}
+	if keyed, err := readFeedSettings(env(map[string]string{"BLIPWATCH_ADSB_KEY": " made-up ", "BLIPWATCH_PLANES_PER_DAY": "1000"})); err != nil ||
+		keyed.adsbKey != "made-up" || keyed.planesPerDay != 1000 || plain.adsbKey != "" || plain.planesPerDay != adsb.DefaultPerDay {
+		t.Errorf("the aircraft feed's key and budget: %v", err)
+	}
+	for _, bad := range []string{"0", "-5", "lots"} {
+		if _, err := readFeedSettings(env(map[string]string{"BLIPWATCH_PLANES_PER_DAY": bad})); err == nil {
+			t.Errorf("a budget of %q was accepted", bad)
+		}
+	}
 	for _, bad := range []string{"0", "-5", "soon", "999999"} {
 		if _, err := readFeedSettings(env(map[string]string{"BLIPWATCH_IDLE_PLANES_SECONDS": bad})); err == nil {
 			t.Errorf("an idle pause of %q was accepted", bad)

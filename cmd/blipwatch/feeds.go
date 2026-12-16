@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -39,6 +40,8 @@ const (
 type feedSettings struct {
 	planes                 bool
 	idlePlanes, idleNorway time.Duration
+	planesPerDay           int    // questions to the aircraft feed in a day
+	adsbKey                string // "": the aircraft feed is asked without a key
 	userAgent              string
 	digitrafficUser        string
 	barentsID, barentsKey  string
@@ -60,9 +63,21 @@ func secondsSetting(env func(string) string, name string, fallback int) (time.Du
 	return time.Duration(seconds) * time.Second, nil
 }
 
+func perDaySetting(env func(string) string) (int, error) {
+	text := env("BLIPWATCH_PLANES_PER_DAY")
+	if text == "" {
+		return adsb.DefaultPerDay, nil
+	}
+	count, err := strconv.Atoi(text)
+	if err != nil || count < 1 || count > 1_000_000 {
+		return 0, errors.New("BLIPWATCH_PLANES_PER_DAY must be a number from 1 to 1000000")
+	}
+	return count, nil
+}
+
 func readFeedSettings(env func(string) string) (feedSettings, error) {
 	found := feedSettings{planes: env("BLIPWATCH_PLANES") == "" || isOn(env("BLIPWATCH_PLANES")),
-		userAgent: env("BLIPWATCH_USER_AGENT"), digitrafficUser: env("DIGITRAFFIC_USER"),
+		adsbKey: strings.TrimSpace(env("BLIPWATCH_ADSB_KEY")), userAgent: env("BLIPWATCH_USER_AGENT"), digitrafficUser: env("DIGITRAFFIC_USER"),
 		barentsID: env(barents.IDVariable), barentsKey: env(barents.SecretVariable)}
 	if found.digitrafficUser == "" {
 		found.digitrafficUser = digitraffic.DefaultUser
@@ -77,6 +92,9 @@ func readFeedSettings(env func(string) string) (feedSettings, error) {
 		return feedSettings{}, errors.New(`BLIPWATCH_WEATHER must be "on", "off" or "private"`)
 	}
 	var err error
+	if found.planesPerDay, err = perDaySetting(env); err != nil {
+		return feedSettings{}, err
+	}
 	if found.idlePlanes, err = secondsSetting(env, "BLIPWATCH_IDLE_PLANES_SECONDS", defaultIdlePlanes); err != nil {
 		return feedSettings{}, err
 	}
@@ -179,7 +197,7 @@ func (f feeds) start(ctx context.Context, done *sync.WaitGroup) error {
 	if f.settings.planes {
 		done.Go(func() {
 			adsb.Feed{Picture: f.picture, Region: region.Nordics(), Keeper: f.keeper, IdleRound: f.settings.idlePlanes,
-				UserAgent: f.settings.userAgent, Clock: now, Logf: log.Printf}.Follow(ctx)
+				Key: f.settings.adsbKey, PerDay: f.settings.planesPerDay, UserAgent: f.settings.userAgent, Clock: now, Logf: log.Printf}.Follow(ctx)
 		})
 	}
 	if f.settings.norway() {

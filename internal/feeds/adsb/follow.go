@@ -14,8 +14,7 @@ import (
 const (
 	api              = "https://api.adsb.lol/v2/point"
 	DefaultUserAgent = "flight-map/0.1"
-	// Pause between two questions while somebody watches: seven circles are refreshed about every
-	// 40 s (3 s drew "429").
+	// Pause is the shortest wait between two questions (3 s drew "429"). Most waits are longer: see budget.
 	Pause        = 6 * time.Second
 	firstBackoff = 30 * time.Second
 	maxBackoff   = 120 * time.Second
@@ -36,6 +35,8 @@ type Feed struct {
 	Keeper    Keeper
 	IdleRound time.Duration // how often every circle is asked while nobody watches
 	UserAgent string
+	Key       string // "": asked without a key, which the feed allows less often
+	PerDay    int    // questions allowed in a UTC day; 0: DefaultPerDay
 	Clock     func() float64
 	Logf      func(format string, args ...any)
 	Client    *http.Client // nil: one with a 15 s timeout
@@ -43,22 +44,26 @@ type Feed struct {
 	Pause     time.Duration
 }
 
-func (f Feed) fetch(ctx context.Context, circle region.Circle) ([]byte, error) {
+func (f Feed) fetch(ctx context.Context, circle region.Circle) ([]byte, http.Header, error) {
 	address := fmt.Sprintf("%s/%v/%v/%d", f.BaseURL, circle.Lat, circle.Lon, f.Region.PlaneRadiusNm)
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	request.Header.Set("User-Agent", f.UserAgent)
+	if f.Key != "" {
+		request.Header.Set("X-Api-Key", f.Key)
+	}
 	response, err := f.Client.Do(request)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("the feed answered %d", response.StatusCode)
+		return nil, response.Header, fmt.Errorf("the feed answered %d", response.StatusCode)
 	}
-	return io.ReadAll(io.LimitReader(response.Body, largestBody))
+	body, err := io.ReadAll(io.LimitReader(response.Body, largestBody))
+	return body, response.Header, err
 }
 
 func sleep(ctx context.Context, d time.Duration) bool {
@@ -72,10 +77,14 @@ func sleep(ctx context.Context, d time.Duration) bool {
 	}
 }
 
-// Follow asks until ctx ends. Errors slow it down; they never end it.
-func (f Feed) Follow(ctx context.Context) {
-	if f.Client == nil {
-		f.Client = &http.Client{Timeout: timeout}
+// withDefaults fills in what was left empty.
+func (f Feed) withDefaults() Feed {
+	if f.Client == nil { // redirects are not followed: the key is for the feed only
+		f.Client = &http.Client{Timeout: timeout,
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	}
+	if f.PerDay == 0 {
+		f.PerDay = DefaultPerDay
 	}
 	if f.BaseURL == "" {
 		f.BaseURL = api
@@ -86,29 +95,44 @@ func (f Feed) Follow(ctx context.Context) {
 	if f.UserAgent == "" {
 		f.UserAgent = DefaultUserAgent
 	}
+	return f
+}
+
+// Follow asks until ctx ends, within the day's budget. Errors slow it down; they never end it.
+func (f Feed) Follow(ctx context.Context) {
+	f = f.withDefaults()
 	circles := f.Region.PlaneCircles
 	if len(circles) == 0 {
 		return
 	}
-	idle := max(f.IdleRound/time.Duration(len(circles)), f.Pause)
-	backoff := f.Pause
+	idleRound := f.IdleRound / time.Duration(len(circles))
+	backoff, left := f.Pause, budget{perDay: f.PerDay}
+	askedAt := make([]float64, len(circles))
 	for at := 0; ctx.Err() == nil; at = (at + 1) % len(circles) {
-		body, err := f.fetch(ctx, circles[at])
+		body, header, err := f.fetch(ctx, circles[at])
 		if ctx.Err() != nil {
 			return
 		}
 		f.Keeper.Asked(Source, err == nil)
+		now := f.Clock()
+		left, askedAt[at] = left.after(now, header), now
 		if err != nil {
 			backoff = min(max(backoff*2, firstBackoff), maxBackoff)
-			f.Logf("aircraft feed: %v; trying again in %.0f s", err, backoff.Seconds())
-			if !sleep(ctx, backoff) {
+			wait := max(backoff, retryAfter(header))
+			if pause, spent := left.even(now); spent {
+				wait = max(wait, pause)
+			}
+			f.Logf("aircraft feed: %v; trying again in %.0f s", err, wait.Seconds())
+			if !sleep(ctx, wait) {
 				return
 			}
 			continue
 		}
 		backoff = f.Pause
-		f.Picture.SetPlanes(ParseResponse(body, f.Clock(), f.Picture.ShowMilitary()))
-		if !f.Keeper.Wait(ctx, f.Pause, idle) {
+		f.Picture.SetPlanes(ParseResponse(body, now, f.Picture.ShowMilitary()))
+		stale := now-askedAt[(at+1)%len(circles)] > staleAfter.Seconds()
+		busy, idle := left.pauses(now, f.Pause, stale)
+		if !f.Keeper.Wait(ctx, busy, max(idle, idleRound)) {
 			return
 		}
 	}

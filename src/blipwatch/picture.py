@@ -14,7 +14,7 @@ from dataclasses import dataclass
 
 KNOT_KMH = 1.852
 MAX_AGE_SECONDS = 3 * 3600  # a ship silent for longer than this leaves the picture
-PLANE_MAX_AGE_SECONDS = 15 * 60  # aircraft land or leave coverage: they are forgotten sooner
+PLANE_MAX_AGE_SECONDS = 30 * 60  # aircraft are forgotten sooner, but a round on a small budget takes 20 min
 FORGET_SECONDS = 24 * 3600  # a ship neither seen nor heard of for this long is forgotten altogether
 MILITARY_SHIP_TYPE = 35
 SPEED_NOT_AVAILABLE = 102.2  # knots: AIS sends 102.3 for "not available" and 102.2 for "that or more"

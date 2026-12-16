@@ -10,7 +10,7 @@ import (
 
 const (
 	maxAgeSeconds      = 3 * 3600  // a ship silent for longer than this leaves the picture
-	planeMaxAgeSeconds = 15 * 60   // aircraft land or leave coverage: they are forgotten sooner
+	planeMaxAgeSeconds = 30 * 60   // aircraft are forgotten sooner, but a round on a small budget takes 20 min
 	forgetSeconds      = 24 * 3600 // a ship neither seen nor heard of for this long is forgotten altogether
 	nameLength         = 60
 	destinationLength  = 40
